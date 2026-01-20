@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Adventure</title>
+<style>
+/* ▼ プロフィール画面のスタイル ▼ */
+.profile-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #23233c; /* 少し暗い背景 */
+    padding: 20px;
+    border-radius: 15px;
+    margin-bottom: 20px;
+    border: 2px solid #8b5cf6;
+    text-align: left;
+}
+.hero-avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 3px solid #fbbf24; /* 金色の枠 */
+    margin-right: 20px;
+    object-fit: cover;
+    background: #fff;
+}
+.stats-info {
+    font-size: 16px;
+    line-height: 1.6;
+}
+.stats-info span {
+    color: #fbbf24; /* 数字を金色に */
+    font-weight: bold;
+    font-size: 18px;
+}
+/* ▼ 通知メッセージのスタイル ▼ */
+#msgOverlay {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 80px;
+  font-weight: bold;
+  text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+  pointer-events: none; /* メッセージの下のボタンを押せるようにする */
+  opacity: 0;
+  transition: opacity 0.2s;
+  z-index: 999;
+}
+.msg-show { opacity: 1 !important; }
+/* ▼ ダメージ時の揺れアニメーション定義 ▼ */
+@keyframes shakeEffect {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-3px, 0) rotate(-2deg); }
+  40% { transform: translate(3px, 0) rotate(2deg); }
+  60% { transform: translate(-3px, 0) rotate(-1deg); }
+  80% { transform: translate(3px, 0) rotate(1deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+/* このクラスが付くと0.4秒間揺れる */
+.damage-shake {
+  animation: shakeEffect 0.4s ease-in-out;
+}
+/* ▲ ここまで ▲ */
+    body{background:#1e1e2f;color:#fff;font-family:sans-serif;text-align:center; margin: 0;}
+    button{background:#8b5cf6;color:#fff;border:none;padding:12px 20px;margin:8px;border-radius:10px;font-size:16px;cursor:pointer;}
+    button:hover{background:#7c3aed;}
+    .panel{background:#2a2a44;padding:20px;margin:20px auto;width:90%;max-width:400px;border-radius:12px;box-shadow: 0 4px 6px rgba(0,0,0,0.3);}
+    .card{background:#2e2e4f;padding:40px;font-size:32px;border-radius:12px;margin-bottom:20px;min-height: 50px;}
+    .hidden{display:none;}
+    img.enemy{width:150px;height:150px;object-fit:cover;margin:10px;border-radius: 50%;border: 4px solid #8b5cf6;}
+    
+    /* ステータスバーの追加スタイル */
+    #statusBar {
+        background: #11111f;
+        padding: 10px;
+        position: sticky;
+        top: 0;
+        display: flex;
+        justify-content: space-around;
+        font-weight: bold;
+        color: #fbbf24;
+        border-bottom: 2px solid #8b5cf6;
+    }
+    .hp-bar { color: #f87171; font-size: 20px; font-weight: bold;}
+</style>
+</head>
+
+<body>
+<div id="statusBar">
+    <span id="levelDisplay">Lv.1</span>
+    <span id="expDisplay">EXP: 0</span>
+</div>
+<div id="msgOverlay"></div>
+<h1>🧙‍♂️ Word Adventure</h1>
+
+<div class="panel">
+    <button onclick="showScreen('map')">🗺 マップ</button>
+    <button onclick="showScreen('study')">📘 修行</button>
+    <button onclick="showScreen('battle')">⚔ バトル</button>
+</div>
+
+<div id="mapScreen" class="panel">
+    <div class="profile-box">
+        <img src="https://placehold.co/100x100/3b82f6/FFF?text=Hero" id="heroImg" class="hero-avatar">
+        
+        <div class="stats-info">
+            <div>Name: 勇者 (You)</div>
+            <div>Level: <span id="mapLevel">1</span></div>
+            <div>Max HP: <span id="mapHp">15</span></div>
+            <div>EXP: <span id="mapExp">0</span></div>
+        </div>
+    </div>
+    <h3>🗺 冒険に出発</h3>
+    <button onclick="loadLesson(1)">Lesson 1</button>
+    <button onclick="loadLesson(2)">Lesson 2</button>
+    <button onclick="loadLesson(3)">Lesson 3</button>
+    <button onclick="loadLesson(4)">Lesson 4</button>
+    <button onclick="loadLesson(5)">Lesson 5 (Boss)</button>
+</div>
+
+<div id="studyScreen" class="panel hidden">
+    <h3>単語カード</h3>
+    <div class="card" id="card">---</div>
+    <button onclick="showMeaning()">答えを見る</button><br>
+    <button onclick="learned()">覚えた！(+1 EXP)</button>
+    <button onclick="nextWord()">次へ</button>
+</div>
+
+<div id="battleScreen" class="panel hidden">
+    <h3>Monster Battle</h3>
+    <img id="enemyImg" class="enemy" src="">
+    
+    <p class="hp-bar">Enemy HP: <span id="hp">3</span></p>
+
+    <p class="hp-bar" style="color: #60a5fa; margin-top:5px; font-size:18px;">
+        Hero HP: <span id="playerHp">--</span> / <span id="playerMaxHp">--</span>
+    </p>
+
+    <p id="question" style="font-size:20px; margin: 20px 0;"></p>
+    <div id="choices"></div>
+</div>
+
+<script>
+// プレイヤーの初期設定 (levelを追加)
+let player = { lesson: 1, index: 0, exp: 0, level: 1 };
+let words = [], enemy = "";
+let battleHp = 3; // バトル中の敵HP
+
+// データ（画像URLを仮のものに変更しています）
+// ※ 自分の画像を使う場合は、"https://..." の部分を "images/enemy1.png" などに戻してください
+const lessons = {
+    1: { 
+        enemy: "images/enemy1.png",
+        words: [
+            {en:"accept",ja:"受け入れる"},
+            {en:"afraid",ja:"恐れて"},
+            {en:"agree",ja:"同意する"},
+            {en:"alone",ja:"一人で"},
+            {en:"answer",ja:"答える"},
+            {en:"arrive",ja:"到着する"},
+            {en:"believe",ja:"信じる"},
+            {en:"borrow",ja:"借りる"},
+            {en:"bring",ja:"持ってくる"},
+            {en:"build",ja:"建てる"},
+            {en:"busy",ja:"忙しい"},
+            {en:"call",ja:"呼ぶ"},
+            {en:"carry",ja:"運ぶ"},
+            {en:"catch",ja:"捕まえる"},
+            {en:"change",ja:"変える"},
+            {en:"choose",ja:"選ぶ"},
+            {en:"clean",ja:"掃除する"},
+            {en:"close",ja:"閉める"},
+            {en:"come",ja:"来る"},
+            {en:"continue",ja:"続ける"},
+            {en:"decide",ja:"決める"},
+            {en:"different",ja:"異なる"},
+            {en:"early",ja:"早く"},
+            {en:"easy",ja:"簡単な"},
+            {en:"enjoy",ja:"楽しむ"},
+            {en:"enter",ja:"入る"},
+            {en:"excited",ja:"興奮した"},
+            {en:"explain",ja:"説明する"},
+            {en:"famous",ja:"有名な"},
+            {en:"finish",ja:"終える"},
+            {en:"follow",ja:"従う"},
+            {en:"forget",ja:"忘れる"},
+            {en:"future",ja:"未来"},
+            {en:"happy",ja:"幸せな"},
+            {en:"helpful",ja:"役に立つ"},
+            {en:"hope",ja:"望む"},
+            {en:"important",ja:"重要な"},
+            {en:"interest",ja:"興味"},
+            {en:"invite",ja:"招待する"},
+            {en:"learn",ja:"学ぶ"},
+            {en:"leave",ja:"去る"},
+            {en:"listen",ja:"聞く"},
+            {en:"lose",ja:"失う"},
+            {en:"make",ja:"作る"},
+            {en:"meet",ja:"会う"},
+            {en:"move",ja:"動く"},
+            {en:"need",ja:"必要とする"},
+            {en:"open",ja:"開ける"},
+            {en:"order",ja:"注文する"},
+            {en:"practice",ja:"練習する"},
+            {en:"prepare",ja:"準備する"},
+            {en:"promise",ja:"約束する"},
+            {en:"protect",ja:"守る"},
+            {en:"reach",ja:"到達する"},
+            {en:"remember",ja:"覚えている"},
+            {en:"return",ja:"戻る"},
+            {en:"safe",ja:"安全な"},
+            {en:"save",ja:"保存する"},
+            {en:"show",ja:"見せる"},
+            {en:"simple",ja:"簡単な"},
+            {en:"start",ja:"始める"},
+            {en:"stay",ja:"滞在する"},
+            {en:"stop",ja:"止める"},
+            {en:"study",ja:"勉強する"},
+            {en:"teach",ja:"教える"},
+            {en:"travel",ja:"旅行する"},
+            {en:"try",ja:"試す"},
+            {en:"understand",ja:"理解する"},
+            {en:"use",ja:"使う"},
+            {en:"visit",ja:"訪れる"},
+            {en:"wait",ja:"待つ"},
+            {en:"win",ja:"勝つ"},
+            {en:"work",ja:"働く"}
+        ]
+    },
+
+    2: { 
+        enemy: "images/enemy2.png",        
+        words: [
+            {en:"ability",ja:"能力"},
+            {en:"abroad",ja:"海外へ"},
+            {en:"activity",ja:"活動"},
+            {en:"advantage",ja:"利点"},
+            {en:"advice",ja:"助言"},
+            {en:"allow",ja:"許す"},
+            {en:"amazing",ja:"驚くべき"},
+            {en:"ancient",ja:"古代の"},
+            {en:"announce",ja:"発表する"},
+            {en:"another",ja:"もう一つの"},
+            {en:"appear",ja:"現れる"},
+            {en:"area",ja:"地域"},
+            {en:"argue",ja:"議論する"},
+            {en:"arrange",ja:"手配する"},
+            {en:"attack",ja:"攻撃する"},
+            {en:"attend",ja:"出席する"},
+            {en:"attention",ja:"注意"},
+            {en:"average",ja:"平均"},
+            {en:"avoid",ja:"避ける"},
+            {en:"balance",ja:"バランス"},
+            {en:"behavior",ja:"行動"},
+            {en:"belong",ja:"所属する"},
+            {en:"benefit",ja:"利益"},
+            {en:"bite",ja:"かむ"},
+            {en:"blame",ja:"非難する"},
+            {en:"breathe",ja:"呼吸する"},
+            {en:"cause",ja:"原因"},
+            {en:"celebrate",ja:"祝う"},
+            {en:"chance",ja:"機会"},
+            {en:"character",ja:"性格"},
+            {en:"choose",ja:"選ぶ"},
+            {en:"climate",ja:"気候"},
+            {en:"compare",ja:"比較する"},
+            {en:"complain",ja:"不満を言う"},
+            {en:"condition",ja:"状態"},
+            {en:"confidence",ja:"自信"},
+            {en:"consider",ja:"考慮する"},
+            {en:"contact",ja:"連絡する"},
+            {en:"control",ja:"支配する"},
+            {en:"correct",ja:"正しい"},
+            {en:"culture",ja:"文化"},
+            {en:"custom",ja:"習慣"},
+            {en:"danger",ja:"危険"},
+            {en:"debate",ja:"討論"},
+            {en:"decision",ja:"決定"},
+            {en:"depend",ja:"頼る"},
+            {en:"develop",ja:"発達する"},
+            {en:"difference",ja:"違い"},
+            {en:"difficulty",ja:"困難"},
+            {en:"direction",ja:"方向"},
+            {en:"discover",ja:"発見する"},
+            {en:"disease",ja:"病気"},
+            {en:"distance",ja:"距離"},
+            {en:"effort",ja:"努力"},
+            {en:"emotion",ja:"感情"},
+            {en:"energy",ja:"エネルギー"},
+            {en:"environment",ja:"環境"},
+            {en:"equal",ja:"平等な"},
+            {en:"event",ja:"出来事"},
+            {en:"expect",ja:"期待する"},
+            {en:"experience",ja:"経験"},
+            {en:"explain",ja:"説明する"},
+            {en:"express",ja:"表現する"},
+            {en:"fact",ja:"事実"},
+            {en:"fear",ja:"恐れ"},
+            {en:"focus",ja:"集中する"},
+            {en:"foreign",ja:"外国の"},
+            {en:"freedom",ja:"自由"},
+            {en:"function",ja:"機能"},
+            {en:"future",ja:"未来"},
+            {en:"goal",ja:"目標"},
+            {en:"habit",ja:"習慣"},
+            {en:"health",ja:"健康"},
+            {en:"history",ja:"歴史"},
+            {en:"human",ja:"人間の"},
+            {en:"idea",ja:"考え"},
+            {en:"imagine",ja:"想像する"},
+            {en:"improve",ja:"改善する"},
+            {en:"include",ja:"含む"},
+            {en:"increase",ja:"増える"},
+            {en:"information",ja:"情報"},
+            {en:"influence",ja:"影響"},
+            {en:"instead",ja:"代わりに"},
+            {en:"introduce",ja:"紹介する"},
+            {en:"journey",ja:"旅"},
+            {en:"knowledge",ja:"知識"},
+            {en:"language",ja:"言語"},
+            {en:"local",ja:"地元の"},
+            {en:"material",ja:"材料"},
+            {en:"method",ja:"方法"},
+            {en:"natural",ja:"自然の"},
+            {en:"opinion",ja:"意見"},
+            {en:"opportunity",ja:"機会"},
+            {en:"order",ja:"順序"},
+            {en:"organization",ja:"組織"},
+            {en:"patient",ja:"患者"},
+            {en:"peace",ja:"平和"},
+            {en:"performance",ja:"公演"},
+            {en:"pollution",ja:"汚染"},
+            {en:"population",ja:"人口"},
+            {en:"possible",ja:"可能な"},
+            {en:"power",ja:"力"},
+            {en:"prepare",ja:"準備する"},
+            {en:"pressure",ja:"圧力"},
+            {en:"prevent",ja:"防ぐ"},
+            {en:"purpose",ja:"目的"},
+            {en:"realize",ja:"気づく"},
+            {en:"receive",ja:"受け取る"},
+            {en:"reduce",ja:"減らす"},
+            {en:"relationship",ja:"関係"},
+            {en:"research",ja:"研究"},
+            {en:"respect",ja:"尊敬する"},
+            {en:"responsibility",ja:"責任"},
+            {en:"result",ja:"結果"},
+            {en:"risk",ja:"危険"},
+            {en:"role",ja:"役割"},
+            {en:"rule",ja:"規則"},
+            {en:"safety",ja:"安全"},
+            {en:"society",ja:"社会"},
+            {en:"solution",ja:"解決策"},
+            {en:"stress",ja:"ストレス"},
+            {en:"support",ja:"支える"},
+            {en:"system",ja:"制度"},
+            {en:"technology",ja:"技術"},
+            {en:"tradition",ja:"伝統"},
+            {en:"value",ja:"価値"},
+            {en:"various",ja:"様々な"}
+        ]
+    },
+
+    3: { 
+        enemy: "images/enemy3.png", 
+        words: [
+            {en:"achievement",ja:"達成"},
+            {en:"action",ja:"行動"},
+            {en:"affect",ja:"影響を与える"},
+            {en:"agreement",ja:"同意"},
+            {en:"aim",ja:"目的"},
+            {en:"analysis",ja:"分析"},
+            {en:"analyze",ja:"分析する"},
+            {en:"application",ja:"応募"},
+            {en:"approach",ja:"方法"},
+            {en:"argument",ja:"議論"},
+            {en:"arrangement",ja:"準備"},
+            {en:"assume",ja:"仮定する"},
+            {en:"attempt",ja:"試み"},
+            {en:"attitude",ja:"態度"},
+            {en:"average",ja:"平均"},
+            {en:"aware",ja:"気づいている"},
+            {en:"background",ja:"背景"},
+            {en:"behavior",ja:"行動"},
+            {en:"belief",ja:"信念"},
+            {en:"benefit",ja:"利益"},
+            {en:"challenge",ja:"課題"},
+            {en:"choice",ja:"選択"},
+            {en:"circumstance",ja:"状況"},
+            {en:"claim",ja:"主張する"},
+            {en:"communicate",ja:"伝える"},
+            {en:"comparison",ja:"比較"},
+            {en:"concentrate",ja:"集中する"},
+            {en:"concept",ja:"概念"},
+            {en:"conclusion",ja:"結論"},
+            {en:"condition",ja:"条件"},
+            {en:"confidence",ja:"自信"},
+            {en:"conflict",ja:"対立"},
+            {en:"connect",ja:"つなぐ"},
+            {en:"consideration",ja:"考慮"},
+            {en:"constant",ja:"一定の"},
+            {en:"construction",ja:"建設"},
+            {en:"contribute",ja:"貢献する"},
+            {en:"control",ja:"制御する"},
+            {en:"create",ja:"創造する"},
+            {en:"critical",ja:"重要な"},
+            {en:"debate",ja:"討論"},
+            {en:"decision",ja:"決定"},
+            {en:"decline",ja:"減少"},
+            {en:"define",ja:"定義する"},
+            {en:"demand",ja:"要求"},
+            {en:"demonstrate",ja:"示す"},
+            {en:"deny",ja:"否定する"},
+            {en:"detail",ja:"詳細"},
+            {en:"determine",ja:"決定する"},
+            {en:"develop",ja:"発達させる"},
+            {en:"difference",ja:"違い"},
+            {en:"difficulty",ja:"困難"},
+            {en:"direction",ja:"方向"},
+            {en:"disadvantage",ja:"不利"},
+            {en:"discussion",ja:"議論"},
+            {en:"distance",ja:"距離"},
+            {en:"effect",ja:"影響"},
+            {en:"efficient",ja:"効率的な"},
+            {en:"emotion",ja:"感情"},
+            {en:"emphasize",ja:"強調する"},
+            {en:"enable",ja:"可能にする"},
+            {en:"encounter",ja:"出会う"},
+            {en:"environmental",ja:"環境の"},
+            {en:"estimate",ja:"推定する"},
+            {en:"evidence",ja:"証拠"},
+            {en:"existence",ja:"存在"},
+            {en:"expand",ja:"広げる"},
+            {en:"explanation",ja:"説明"},
+            {en:"factor",ja:"要因"},
+            {en:"feature",ja:"特徴"},
+            {en:"focus",ja:"焦点"},
+            {en:"generation",ja:"世代"},
+            {en:"global",ja:"世界的な"},
+            {en:"impact",ja:"影響"},
+            {en:"importance",ja:"重要性"},
+            {en:"impression",ja:"印象"},
+            {en:"improvement",ja:"改善"},
+            {en:"independent",ja:"独立した"},
+            {en:"individual",ja:"個人"},
+            {en:"industry",ja:"産業"},
+            {en:"influence",ja:"影響"},
+            {en:"initial",ja:"最初の"},
+            {en:"insist",ja:"主張する"},
+            {en:"inspire",ja:"刺激する"},
+            {en:"intention",ja:"意図"},
+            {en:"issue",ja:"問題"},
+            {en:"knowledge",ja:"知識"},
+            {en:"limit",ja:"制限"},
+            {en:"logical",ja:"論理的な"},
+            {en:"major",ja:"主要な"},
+            {en:"method",ja:"方法"},
+            {en:"motivation",ja:"動機"},
+            {en:"negative",ja:"否定的な"},
+            {en:"objective",ja:"目的"},
+            {en:"opportunity",ja:"機会"},
+            {en:"participate",ja:"参加する"},
+            {en:"perspective",ja:"視点"},
+            {en:"potential",ja:"可能性"},
+            {en:"priority",ja:"優先"},
+            {en:"process",ja:"過程"},
+            {en:"recognize",ja:"認識する"},
+            {en:"region",ja:"地域"},
+            {en:"reliable",ja:"信頼できる"},
+            {en:"require",ja:"必要とする"},
+            {en:"respond",ja:"反応する"},
+            {en:"result",ja:"結果"},
+            {en:"role",ja:"役割"},
+            {en:"significant",ja:"重要な"},
+            {en:"strategy",ja:"戦略"},
+            {en:"structure",ja:"構造"},
+            {en:"theory",ja:"理論"},
+            {en:"trend",ja:"傾向"},
+            {en:"variety",ja:"多様性"},
+            {en:"viewpoint",ja:"観点"}
+        ]
+    },
+
+    4: { 
+        enemy: "images/enemy4.png", 
+        words: [
+            {en:"abstract",ja:"抽象的な"},
+            {en:"access",ja:"利用する"},
+            {en:"adapt",ja:"適応する"},
+            {en:"alternative",ja:"代替案"},
+            {en:"anxiety",ja:"不安"},
+            {en:"aspect",ja:"側面"},
+            {en:"authority",ja:"権威"},
+            {en:"awareness",ja:"認識"},
+            {en:"background",ja:"背景"},
+            {en:"barrier",ja:"障害"},
+            {en:"capacity",ja:"能力"},
+            {en:"circumstance",ja:"状況"},
+            {en:"cite",ja:"引用する"},
+            {en:"clarify",ja:"明確にする"},
+            {en:"collapse",ja:"崩壊する"},
+            {en:"commit",ja:"専念する"},
+            {en:"community",ja:"地域社会"},
+            {en:"complex",ja:"複雑な"},
+            {en:"component",ja:"構成要素"},
+            {en:"consequence",ja:"結果"},
+            {en:"constant",ja:"一定の"},
+            {en:"constraint",ja:"制約"},
+            {en:"context",ja:"文脈"},
+            {en:"conventional",ja:"従来の"},
+            {en:"cooperate",ja:"協力する"},
+            {en:"core",ja:"核心"},
+            {en:"criteria",ja:"基準"},
+            {en:"crucial",ja:"非常に重要な"},
+            {en:"decline",ja:"減少"},
+            {en:"define",ja:"定義する"},
+            {en:"demonstrate",ja:"示す"},
+            {en:"derive",ja:"引き出す"},
+            {en:"dimension",ja:"側面"},
+            {en:"distribute",ja:"分配する"},
+            {en:"diverse",ja:"多様な"},
+            {en:"domestic",ja:"国内の"},
+            {en:"emerge",ja:"現れる"},
+            {en:"emphasis",ja:"強調"},
+            {en:"enable",ja:"可能にする"},
+            {en:"encounter",ja:"直面する"},
+            {en:"enhance",ja:"高める"},
+            {en:"equivalent",ja:"同等の"},
+            {en:"evaluate",ja:"評価する"},
+            {en:"evolve",ja:"進化する"},
+            {en:"exceed",ja:"超える"},
+            {en:"exclude",ja:"除外する"},
+            {en:"expand",ja:"拡大する"},
+            {en:"expose",ja:"さらす"},
+            {en:"external",ja:"外部の"},
+            {en:"factor",ja:"要因"},
+            {en:"framework",ja:"枠組み"},
+            {en:"fundamental",ja:"基本的な"},
+            {en:"generate",ja:"生み出す"},
+            {en:"globalization",ja:"グローバル化"},
+            {en:"hypothesis",ja:"仮説"},
+            {en:"identify",ja:"特定する"},
+            {en:"illustrate",ja:"説明する"},
+            {en:"implement",ja:"実行する"},
+            {en:"implication",ja:"影響"},
+            {en:"indicate",ja:"示す"},
+            {en:"inevitable",ja:"避けられない"},
+            {en:"infrastructure",ja:"社会基盤"},
+            {en:"initiative",ja:"主導権"},
+            {en:"integrate",ja:"統合する"},
+            {en:"interpret",ja:"解釈する"},
+            {en:"intervention",ja:"介入"},
+            {en:"isolate",ja:"孤立させる"},
+            {en:"justify",ja:"正当化する"},
+            {en:"mechanism",ja:"仕組み"},
+            {en:"modify",ja:"修正する"},
+            {en:"monitor",ja:"監視する"},
+            {en:"mutual",ja:"相互の"},
+            {en:"notion",ja:"概念"},
+            {en:"objective",ja:"目的"},
+            {en:"obstacle",ja:"障害"},
+            {en:"occur",ja:"起こる"},
+            {en:"outcome",ja:"結果"},
+            {en:"overall",ja:"全体的な"},
+            {en:"perspective",ja:"視点"},
+            {en:"phenomenon",ja:"現象"},
+            {en:"priority",ja:"優先"},
+            {en:"proportion",ja:"割合"},
+            {en:"psychological",ja:"心理的な"},
+            {en:"pursue",ja:"追求する"},
+            {en:"range",ja:"範囲"},
+            {en:"regardless",ja:"〜にも関わらず"},
+            {en:"relevant",ja:"関連する"},
+            {en:"rely",ja:"頼る"},
+            {en:"restrict",ja:"制限する"},
+            {en:"retain",ja:"保持する"},
+            {en:"scenario",ja:"想定"},
+            {en:"significant",ja:"重要な"},
+            {en:"simulate",ja:"模擬する"},
+            {en:"sustainable",ja:"持続可能な"},
+            {en:"symbol",ja:"象徴"},
+            {en:"theoretical",ja:"理論的な"},
+            {en:"transform",ja:"変化させる"},
+            {en:"transition",ja:"移行"},
+            {en:"ultimate",ja:"最終的な"},
+            {en:"variable",ja:"変数"},
+            {en:"widespread",ja:"広まった"}
+        ]
+    },
+
+   5: { 
+        enemy: "images/enemy5.png", 
+        words: [
+            {en:"a lot of",ja:"たくさんの"},
+            {en:"be able to",ja:"〜できる"},
+            {en:"be afraid of",ja:"〜を恐れる"},
+            {en:"be different from",ja:"〜と異なる"},
+            {en:"be famous for",ja:"〜で有名だ"},
+            {en:"be full of",ja:"〜でいっぱいだ"},
+            {en:"be glad to",ja:"〜してうれしい"},
+            {en:"be good at",ja:"〜が得意だ"},
+            {en:"be interested in",ja:"〜に興味がある"},
+            {en:"be late for",ja:"〜に遅れる"},
+            {en:"between A and B",ja:"AとBの間に"},
+            {en:"both A and B",ja:"AとBの両方"},
+            {en:"depend on",ja:"〜次第だ/〜に頼る"},
+            {en:"for a long time",ja:"長い間"},
+            {en:"for example",ja:"例えば"},
+            {en:"get off",ja:"(乗り物から)降りる"},
+            {en:"get to",ja:"〜に到着する"},
+            {en:"get up",ja:"起きる"},
+            {en:"give up",ja:"あきらめる"},
+            {en:"go to bed",ja:"寝る"},
+            {en:"grow up",ja:"成長する/大人になる"},
+            {en:"have to",ja:"〜しなければならない"},
+            {en:"listen to",ja:"〜を聞く"},
+            {en:"look at",ja:"〜を見る"},
+            {en:"look for",ja:"〜を探す"},
+            {en:"look forward to",ja:"〜を楽しみに待つ"},
+            {en:"look like",ja:"〜のように見える"},
+            {en:"make friends with",ja:"〜と友達になる"},
+            {en:"not only A but also B",ja:"AだけでなくBも"},
+            {en:"one day",ja:"ある日"},
+            {en:"put on",ja:"〜を着る"},
+            {en:"take care of",ja:"〜の世話をする"},
+            {en:"take off",ja:"〜を脱ぐ/離陸する"},
+            {en:"take part in",ja:"〜に参加する"},
+            {en:"talk about",ja:"〜について話す"},
+            {en:"talk to",ja:"〜に話しかける"},
+            {en:"thank you for",ja:"〜をありがとう"},
+            {en:"turn off",ja:"(電気などを)消す"},
+            {en:"turn on",ja:"(電気などを)つける"},
+            {en:"wait for",ja:"〜を待つ"},
+            {en:"want to",ja:"〜したい"},
+            {en:"would like to",ja:"〜したいのですが"}
+        ]
+    }
+};
+
+// 初期化：Lesson1を読み込んでおく
+loadLesson(1);
+updateStatus();
+
+function showScreen(name) {
+    ["map", "study", "battle"].forEach(s => {
+        document.getElementById(s + "Screen").classList.add("hidden");
+    });
+    document.getElementById(name + "Screen").classList.remove("hidden");
+
+    // バトルなら開始処理
+    if (name === "battle") startBattle();
+    
+    // ★追加: マップならプロフィールを更新
+    if (name === "map") updateMapProfile(); 
+}
+
+// マップ画面のステータス表示を更新する関数
+function updateMapProfile() {
+    document.getElementById("mapLevel").textContent = player.level;
+    document.getElementById("mapExp").textContent = player.exp;
+    
+    // 最大HPの計算 (10 + レベル×5)
+    const maxHp = 10 + (player.level * 5);
+    document.getElementById("mapHp").textContent = maxHp;
+    
+    // もし勇者の画像をフォルダに入れたら、ここを有効にしてください
+    // <img src="images/hero.png" id="heroImg" class="hero-avatar">
+}
+function loadLesson(n) {
+    if(!lessons[n]) return; // データがない場合のエラー回避
+    words = lessons[n].words;
+    enemy = lessons[n].enemy;
+    player.lesson = n;
+    player.index = 0;
+    
+    // 現在のレッスン名を表示するなどの処理があればここに追加
+    updateCard();
+    alert(`Lesson ${n} をセットしました！`);
+}
+
+// --- 修行モードの処理 ---
+function updateCard() {
+    const card = document.getElementById("card");
+    if(words.length > 0) {
+        card.textContent = words[player.index].en;
+    }
+}
+function showMeaning() {
+    const card = document.getElementById("card");
+    if(words.length > 0) {
+        card.textContent = words[player.index].ja;
+    }
+}
+function nextWord() {
+    player.index = (player.index + 1) % words.length;
+    updateCard();
+}
+function learned() {
+    player.exp++; // 1増やす
+    checkLevelUp(); // ★ここでレベル判定！
+    saveGame();
+    nextWord();
+}
+// --- ステータス更新機能（追加部分） ---
+function updateStatus() {
+    document.getElementById("levelDisplay").textContent = "Lv." + player.level;
+    document.getElementById("expDisplay").textContent = "EXP: " + player.exp;
+}
+
+let playerCurrentHp = 0; // プレイヤーの現在のHPを入れる変数
+
+function startBattle() {
+    // 1. 敵のHP設定
+    const hpList = [0, 3, 5, 7, 9, 12];
+    battleHp = hpList[player.lesson] || 3;
+
+    // 2. ★プレイヤーのHP設定 (レベルに応じて増える！)
+    // 計算式: 10 + (レベル × 5)
+    const maxHp = 10 + (player.level * 5);
+    playerCurrentHp = maxHp;
+
+    // 3. 画面の表示を更新
+    document.getElementById("hp").textContent = battleHp;
+    document.getElementById("playerHp").textContent = playerCurrentHp;
+    document.getElementById("playerMaxHp").textContent = maxHp; // 最大HPも表示
+
+    document.getElementById("enemyImg").src = enemy;
+    nextQuestion();
+}
+
+function nextQuestion() {
+    if(words.length === 0) return;
+
+    let w = words[Math.floor(Math.random() * words.length)];
+    const questionEl = document.getElementById("question");
+    questionEl.textContent = `${w.en} の意味は？`;
+
+    let cs = [w.ja];
+    while (cs.length < 4) {
+        let r = words[Math.floor(Math.random() * words.length)].ja;
+        if (!cs.includes(r)) cs.push(r);
+    }
+    
+    const choicesEl = document.getElementById("choices");
+    choicesEl.innerHTML = "";
+    cs.sort(() => Math.random() - 0.5).forEach(c => {
+        let b = document.createElement("button");
+        b.textContent = c;
+        
+        b.onclick = () => {
+            if (c === w.ja) {
+                // --- 【正解！】敵にダメージ ---
+                
+                // 揺れるエフェクト
+                const enemyEl = document.getElementById("enemyImg");
+                enemyEl.classList.remove("damage-shake");
+                void enemyEl.offsetWidth;
+                enemyEl.classList.add("damage-shake");
+
+                battleHp--;
+                document.getElementById("hp").textContent = battleHp;
+                
+                notify("⭕️", "#4ade80", 500); 
+
+                if (battleHp <= 0) {
+                    notify("🏆 勝利！ EXP+3", "gold", 2000);
+                    player.exp += 3;
+                    checkLevelUp();
+                    saveGame();
+                    
+                    setTimeout(() => {
+                        showScreen("study");
+                    }, 2000);
+                    return; 
+                } else {
+                    nextQuestion();
+                }
+
+            } else {
+                // --- 【不正解...】自分がダメージ ---
+                
+                // ▼▼▼ ★ここを変更！Lessonごとのダメージ設定 ▼▼▼
+                // 左から順に [ダミー, Lesson1, Lesson2, Lesson3, Lesson4, Lesson5] の攻撃力
+                const damageList = [0, 1, 2, 3, 4, 5]; 
+                
+                // 現在のLessonに応じたダメージを決める（設定がなければ1）
+                const dmg = damageList[player.lesson] || 1;
+
+                playerCurrentHp -= dmg; // ダメージ分減らす
+                // ▲▲▲ ここまで変更 ▲▲▲
+
+                document.getElementById("playerHp").textContent = playerCurrentHp;
+                
+                // ダメージ量を表示に反映（例: "❌ Miss! -3 HP"）
+                notify(`❌ Miss! -${dmg} HP`, "#f87171", 1000);
+
+                if (playerCurrentHp <= 0) {
+                    notify("💀 勇者は倒れた...", "#a78bfa", 2000);
+                    setTimeout(() => {
+                        showScreen('study'); 
+                    }, 2000);
+                }
+            }
+        };
+        choicesEl.appendChild(b);
+    });
+}
+// --- セーブ機能 ---
+function saveGame() {
+    // "wordAdventureSave" という名前でブラウザに保存
+    localStorage.setItem("wordAdventureSave", JSON.stringify(player));
+}
+
+function loadGame() {
+    const data = localStorage.getItem("wordAdventureSave");
+    if(data) {
+        player = JSON.parse(data); // データを復元
+        updateStatus(); // 画面の表示を更新
+    }
+}
+
+// ページを開いた瞬間にセーブデータを読み込む
+loadGame();
+// テキストを読み上げる関数
+function speak(text) {
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "en-US"; // アメリカ英語
+    speechSynthesis.speak(utter);
+}
+// --- レベルアップ判定の共通関数 ---
+function checkLevelUp() {
+    // 例: 10 EXP ごとに 1レベル上がる計算
+    // Math.floor(EXP / 10) + 1 でレベルを算出します
+    // 0-9:Lv1, 10-19:Lv2, 20-29:Lv3 ... となります
+    const calculatedLevel = Math.floor(player.exp / 10) + 1;
+
+    // もし計算したレベルが、今のレベルより高ければレベルアップ！
+    if (calculatedLevel > player.level) {
+        player.level = calculatedLevel;
+        alert("🎉 レベルアップ！ Lv." + player.level + "\nHPが増えました！");
+        saveGame(); // レベルが上がったのでセーブ
+    }
+    
+    updateStatus(); // 画面更新
+}
+// --- 画面にメッセージを一瞬出す関数 ---
+function notify(text, color = "white", duration = 1000) {
+    const el = document.getElementById("msgOverlay");
+    el.textContent = text;
+    el.style.color = color;
+    el.classList.add("msg-show");
+    
+    // 指定した時間が経ったら消す
+    setTimeout(() => {
+        el.classList.remove("msg-show");
+    }, duration);
+}
+</script>
+</body>
+</html>
